@@ -94,15 +94,6 @@ export default class WalletAccountTon extends WalletAccountReadOnlyTon {
   }
 
   /**
-   * The derivation path's index of this account.
-   *
-   * @type {number}
-   */
-  get index () {
-    return +this._path.split('/').pop().replace("'", '')
-  }
-
-  /**
    * The derivation path of this account (see [BIP-44](https://github.com/bitcoin/bips/blob/master/bip-0044.mediawiki)).
    *
    * @type {string}
