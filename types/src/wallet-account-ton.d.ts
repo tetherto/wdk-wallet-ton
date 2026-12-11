@@ -1,3 +1,17 @@
+/**
+ * Normalizes a relative BIP-44 derivation path so that every segment names the
+ * key it actually derives: leading zeros are stripped, and unhardened segments
+ * are hardened, matching the forced-hardened derivation applied by `derivePath`.
+ *
+ * SLIP-0010 ed25519 has no unhardened derivation, so `derivePath` hardens every
+ * segment. Without this normalization the account would report the unhardened
+ * path while holding the hardened key, and two distinct path strings would
+ * alias the same key.
+ *
+ * @param {string} path - The relative derivation path (e.g. "0'/0/0").
+ * @returns {string} The normalized path, with every segment hardened and no leading zeros.
+ */
+export function normalizeDerivationPath(path: string): string;
 /** @implements {IWalletAccount} */
 export default class WalletAccountTon extends WalletAccountReadOnlyTon implements IWalletAccount<Cell> {
     /**

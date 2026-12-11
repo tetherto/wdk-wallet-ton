@@ -44,6 +44,37 @@ import { getMessageSigningHash } from './message-signing.js'
 
 const BIP_44_TON_DERIVATION_PATH_PREFIX = "m/44'/607'"
 
+/**
+ * Normalizes a relative BIP-44 derivation path so that every segment names the
+ * key it actually derives: leading zeros are stripped, and unhardened segments
+ * are hardened, matching the forced-hardened derivation applied by `derivePath`.
+ *
+ * SLIP-0010 ed25519 has no unhardened derivation, so `derivePath` hardens every
+ * segment. Without this normalization the account would report the unhardened
+ * path while holding the hardened key, and two distinct path strings would
+ * alias the same key.
+ *
+ * @param {string} path - The relative derivation path (e.g. "0'/0/0").
+ * @returns {string} The normalized path, with every segment hardened and no leading zeros.
+ */
+export function normalizeDerivationPath (path) {
+  if (typeof path !== 'string') return path
+
+  return path.split('/').map(segment => {
+    const match = /^(\d+)('?)$/.exec(segment)
+
+    // Leave malformed segments untouched so the deriver reports them.
+    if (!match) return segment
+
+    const index = Number(match[1])
+
+    // Leave out-of-range indexes untouched so the deriver reports them.
+    if (!Number.isSafeInteger(index)) return segment
+
+    return `${index}'`
+  }).join('/')
+}
+
 function derivePath (seed, path) {
   const hdKey = HDKey.fromMasterSeed(seed)
   const { privateKey } = hdKey.derive(path, true)
@@ -72,7 +103,7 @@ export default class WalletAccountTon extends WalletAccountReadOnlyTon {
       seed = bip39.mnemonicToSeedSync(seed)
     }
 
-    path = BIP_44_TON_DERIVATION_PATH_PREFIX + '/' + path
+    path = BIP_44_TON_DERIVATION_PATH_PREFIX + '/' + normalizeDerivationPath(path)
 
     const keyPair = derivePath(seed, path)
 
