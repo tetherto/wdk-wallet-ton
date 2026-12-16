@@ -44,12 +44,38 @@ describe('WalletManagerTon', () => {
 
       expect(account).toBeInstanceOf(WalletAccountTon)
 
-      expect(account.path).toBe("m/44'/607'/1'/2/3")
+      expect(account.path).toBe("m/44'/607'/1'/2'/3'")
     })
 
     test('should throw if the path is invalid', async () => {
       await expect(wallet.getAccountByPath("a'/b/c"))
         .rejects.toThrow('Invalid child index: a\'')
+    })
+    test('should canonicalize unhardened segments to the key actually derived', async () => {
+      const account = await wallet.getAccountByPath("0'/0")
+
+      expect(account.path).toBe("m/44'/607'/0'/0'")
+    })
+
+    test('should strip leading zeros from every segment', async () => {
+      const account = await wallet.getAccountByPath("00'/01")
+
+      expect(account.path).toBe("m/44'/607'/0'/1'")
+    })
+
+    test('should return the same account for path strings that name the same key', async () => {
+      const account = await wallet.getAccountByPath('0')
+
+      expect(account.path).toBe("m/44'/607'/0'")
+      expect(account).toBe(await wallet.getAccountByPath("0'"))
+      expect(await wallet.getAccountByPath("00'")).toBe(account)
+    })
+
+    test('should reject out-of-range and absolute paths', async () => {
+      await expect(wallet.getAccountByPath("2147483648'"))
+        .rejects.toThrow('Invalid index')
+      await expect(wallet.getAccountByPath("m/44'/607'/0'"))
+        .rejects.toThrow('Invalid child index: m')
     })
   })
 

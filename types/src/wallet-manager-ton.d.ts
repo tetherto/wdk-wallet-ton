@@ -35,9 +35,10 @@ export default class WalletManagerTon extends WalletManager {
      * Returns the wallet account at a specific BIP-44 derivation path.
      *
      * @example
-     * // Returns the account with derivation path m/44'/607'/0'/0/1
+     * // Returns the account with derivation path m/44'/607'/0'/0'/1'
      * const account = await wallet.getAccountByPath("0'/0/1");
-     * @param {string} path - The derivation path (e.g. "0'/0/0").
+     * @param {string} path - The derivation path (e.g. "0'/0/0"). Unhardened segments and
+     * leading zeros are accepted and normalized to the fully hardened path the account derives.
      * @returns {Promise<WalletAccountTon>} The account.
      */
     getAccountByPath(path: string): Promise<WalletAccountTon>;
