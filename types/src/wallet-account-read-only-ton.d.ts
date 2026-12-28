@@ -176,13 +176,14 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
         allowUndeployed?: boolean;
     }): Promise<MessageRelaxed>;
     /**
-     * Creates and returns a v5r1 transfer to execute the given message.
+     * Creates and returns a v5r1 transfer to execute the given message, signed with a placeholder key.
+     * Fee estimates use it, so the ton center never receives a transfer it could broadcast.
      *
      * @protected
      * @param {MessageRelaxed} message - The message.
-     * @returns {Promise<Cell>} The v5r1 transfer.
+     * @returns {Promise<Cell>} The unsigned v5r1 transfer.
      */
-    protected _getTransfer(message: MessageRelaxed): Promise<Cell>;
+    protected _getUnsignedTransfer(message: MessageRelaxed): Promise<Cell>;
     /**
      * Returns the fee of a transfer.
      *

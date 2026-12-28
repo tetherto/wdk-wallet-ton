@@ -225,7 +225,7 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
     }
 
     const message = await this._getTransactionMessage(tx)
-    const transfer = await this._getTransfer(message)
+    const transfer = await this._getUnsignedTransfer(message)
     const fee = await this._getTransferFee(transfer)
 
     return { fee }
@@ -244,7 +244,7 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
     }
 
     const message = await this._getTokenTransferMessage(options, { allowUndeployed: true })
-    const transfer = await this._getTransfer(message)
+    const transfer = await this._getUnsignedTransfer(message)
     const fee = await this._getTransferFee(transfer)
 
     return { fee }
@@ -615,13 +615,14 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
   }
 
   /**
-   * Creates and returns a v5r1 transfer to execute the given message.
+   * Creates and returns a v5r1 transfer to execute the given message, signed with a placeholder key.
+   * Fee estimates use it, so the ton center never receives a transfer it could broadcast.
    *
    * @protected
    * @param {MessageRelaxed} message - The message.
-   * @returns {Promise<Cell>} The v5r1 transfer.
+   * @returns {Promise<Cell>} The unsigned v5r1 transfer.
    */
-  async _getTransfer (message) {
+  async _getUnsignedTransfer (message) {
     const seqno = await this._contract.getSeqno()
 
     const transfer = this._contract.createTransfer({

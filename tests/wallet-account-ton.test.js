@@ -69,6 +69,16 @@ async function buildSignedTransferCell (account, { to, value }) {
   })
 }
 
+// The ton center receives a transfer for every fee estimate. None of them may be one it could broadcast.
+async function expectOnlyUnsignedEstimates (account, estimate) {
+  expect(estimate).toHaveBeenCalled()
+
+  for (const [, { body }] of estimate.mock.calls) {
+    await expect(account._contract.send(body))
+      .rejects.toThrow('External message not accepted by smart contract')
+  }
+}
+
 const { WalletAccountReadOnlyTon, WalletAccountTon } = await import('../index.js')
 
 const SEED_PHRASE = 'cook voyage document eight skate token alien guide drink uncle term abuse'
@@ -399,6 +409,20 @@ describe('WalletAccountTon', () => {
         .rejects.toThrow('Exceeded maximum fee cost for transaction operation.')
     })
 
+    test('should not sign the transaction if its fee exceeds the transaction max fee configuration', async () => {
+      const account = new WalletAccountTon(SEED_PHRASE, "0'/0/0", {
+        tonClient,
+        transactionMaxFee: 0
+      })
+
+      const estimate = jest.spyOn(tonClient, 'estimateExternalMessageFee')
+
+      await expect(account.sendTransaction({ to: RECIPIENT.address, value: 1_000_000 }))
+        .rejects.toThrow('Exceeded maximum fee cost for transaction operation.')
+
+      await expectOnlyUnsignedEstimates(account, estimate)
+    })
+
     test('should allow a fee exactly equal to transactionMaxFee', async () => {
       const TRANSACTION = {
         to: RECIPIENT.address,
@@ -455,6 +479,16 @@ describe('WalletAccountTon', () => {
         to: recipient._wallet.address
       })
     })
+
+    test('should quote a transaction without signing it', async () => {
+      const estimate = jest.spyOn(tonClient, 'estimateExternalMessageFee')
+
+      const { fee } = await account.quoteSendTransaction({ to: RECIPIENT.address, value: 1_000_000 })
+
+      expect(fee).toBe(ACTIVE_ACCOUNT_FEE)
+
+      await expectOnlyUnsignedEstimates(account, estimate)
+    })
   })
 
   describe('signTransaction', () => {
@@ -488,6 +522,20 @@ describe('WalletAccountTon', () => {
 
       await expect(account.signTransaction(TRANSACTION))
         .rejects.toThrow('Exceeded maximum fee cost for transaction operation.')
+    })
+
+    test('should not sign the transaction if its fee exceeds the transaction max fee configuration', async () => {
+      const account = new WalletAccountTon(SEED_PHRASE, "0'/0/0", {
+        tonClient,
+        transactionMaxFee: 0
+      })
+
+      const estimate = jest.spyOn(tonClient, 'estimateExternalMessageFee')
+
+      await expect(account.signTransaction({ to: RECIPIENT.address, value: 1_000_000 }))
+        .rejects.toThrow('Exceeded maximum fee cost for transaction operation.')
+
+      await expectOnlyUnsignedEstimates(account, estimate)
     })
 
     test('should allow a fee exactly equal to transactionMaxFee', async () => {
@@ -729,11 +777,37 @@ describe('WalletAccountTon', () => {
         .rejects.toThrow('Exceeded maximum fee cost for transfer operations.')
     })
 
+    test('should not sign the transfer if its fee exceeds the transfer max fee configuration', async () => {
+      const account = new WalletAccountTon(SEED_PHRASE, "0'/0/0", {
+        tonClient,
+        transferMaxFee: 0
+      })
+
+      const estimate = jest.spyOn(tonClient, 'estimateExternalMessageFee')
+
+      await expect(account.transfer({ token: testToken.address.toString(), recipient: RECIPIENT.address, amount: 1_000 }))
+        .rejects.toThrow('Exceeded maximum fee cost for transfer operations.')
+
+      await expectOnlyUnsignedEstimates(account, estimate)
+    })
+
     test('should throw if the account is not connected to ton center', async () => {
       const account = new WalletAccountTon(SEED_PHRASE, "0'/0/0")
 
       await expect(account.transfer({ }))
         .rejects.toThrow('The wallet must be connected to ton center to transfer tokens.')
+    })
+  })
+
+  describe('quoteTransfer', () => {
+    test('should quote a transfer without signing it', async () => {
+      const estimate = jest.spyOn(tonClient, 'estimateExternalMessageFee')
+
+      const { fee } = await account.quoteTransfer({ token: testToken.address.toString(), recipient: RECIPIENT.address, amount: 1_000 })
+
+      expect(fee).toBe(ACTIVE_ACCOUNT_FEE)
+
+      await expectOnlyUnsignedEstimates(account, estimate)
     })
   })
 
