@@ -142,17 +142,16 @@ export default class WalletAccountTon extends WalletAccountReadOnlyTon {
     }
 
     const message = await this._getTransactionMessage(tx)
-    const transfer = await this._getTransfer(message)
 
     // eslint-disable-next-line eqeqeq
     if (this._config.transactionMaxFee != undefined) {
-      const fee = await this._getTransferFee(transfer)
+      const fee = await this._getTransferFee(await this._getUnsignedTransfer(message))
       if (fee > this._config.transactionMaxFee) {
         throw new Error('Exceeded maximum fee cost for transaction operation.')
       }
     }
 
-    return transfer
+    return await this._getTransfer(message)
   }
 
   /**
@@ -187,16 +186,16 @@ export default class WalletAccountTon extends WalletAccountReadOnlyTon {
       throw new Error('The wallet must be connected to ton center to send transactions.')
     }
 
-    const transfer = tx instanceof Cell
-      ? tx
-      : await this._getTransfer(await this._getTransactionMessage(tx))
+    const message = tx instanceof Cell ? undefined : await this._getTransactionMessage(tx)
 
-    const fee = await this._getTransferFee(transfer)
+    const fee = await this._getTransferFee(message ? await this._getUnsignedTransfer(message) : tx)
 
     // eslint-disable-next-line eqeqeq
     if (this._config.transactionMaxFee != undefined && fee > this._config.transactionMaxFee) {
       throw new Error('Exceeded maximum fee cost for transaction operation.')
     }
+
+    const transfer = message ? await this._getTransfer(message) : tx
 
     await this._contract.send(transfer)
 
@@ -220,13 +219,14 @@ export default class WalletAccountTon extends WalletAccountReadOnlyTon {
     }
 
     const message = await this._getTokenTransferMessage(options)
-    const transfer = await this._getTransfer(message)
-    const fee = await this._getTransferFee(transfer)
+    const fee = await this._getTransferFee(await this._getUnsignedTransfer(message))
 
     // eslint-disable-next-line eqeqeq
     if (this._config.transferMaxFee != undefined && fee > this._config.transferMaxFee) {
       throw new Error('Exceeded maximum fee cost for transfer operations.')
     }
+
+    const transfer = await this._getTransfer(message)
 
     await this._contract.send(transfer)
 
@@ -258,6 +258,13 @@ export default class WalletAccountTon extends WalletAccountReadOnlyTon {
     this._keyPair.secretKey = undefined
   }
 
+  /**
+   * Creates and returns a v5r1 transfer to execute the given message, signed with the account's key.
+   *
+   * @protected
+   * @param {MessageRelaxed} message - The message.
+   * @returns {Promise<Cell>} The signed v5r1 transfer.
+   */
   async _getTransfer (message) {
     const seqno = await this._contract.getSeqno()
 

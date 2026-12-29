@@ -83,6 +83,14 @@ export default class WalletAccountTon extends WalletAccountReadOnlyTon implement
      * Disposes the wallet account, erasing the private key from the memory.
      */
     dispose(): void;
+    /**
+     * Creates and returns a v5r1 transfer to execute the given message, signed with the account's key.
+     *
+     * @protected
+     * @param {MessageRelaxed} message - The message.
+     * @returns {Promise<Cell>} The signed v5r1 transfer.
+     */
+    protected _getTransfer(message: MessageRelaxed): Promise<Cell>;
 }
 export type MessageRelaxed = import("@ton/ton").MessageRelaxed;
 export type TonTransactionReceipt = import("@ton/ton").Transaction;
