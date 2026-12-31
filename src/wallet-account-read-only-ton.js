@@ -279,7 +279,8 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
         limit: 1,
         lt: receipt.lt,
         hash: receipt.hash,
-        archival: true
+        archival: true,
+        inclusive: true
       })
       return transaction
     }
@@ -321,7 +322,8 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
         limit: 1,
         lt: receipt.lt,
         hash: receipt.hash,
-        archival: true
+        archival: true,
+        inclusive: true
       })
     }
 

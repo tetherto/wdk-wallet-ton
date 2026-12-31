@@ -297,6 +297,38 @@ describe('WalletAccountReadOnlyTon', () => {
 
       expect(receipt).toBe(null)
     })
+
+    test('should pass inclusive: true on fallback lookup when first getTransactions fails', async () => {
+      const MESSAGE_HASH = 'e3dafa8c96cee59affae9a9ce1c1ac0661ba2b041bee6b46fd188f61ee70582a'
+      const mockTx = { hash: () => 'tx-hash' }
+
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({
+          transactions: [{
+            account: '0:abc',
+            lt: '12345',
+            hash: 'tx-hash'
+          }]
+        })
+      })
+
+      const spy = jest.spyOn(account._tonClient, 'getTransactions')
+        .mockRejectedValueOnce(new Error('lt and hash should be used together'))
+        .mockResolvedValueOnce([mockTx])
+
+      const receipt = await account.getTransactionReceipt(MESSAGE_HASH)
+
+      expect(spy).toHaveBeenNthCalledWith(2, '0:abc', {
+        limit: 1,
+        lt: '12345',
+        hash: 'tx-hash',
+        archival: true,
+        inclusive: true
+      })
+      expect(receipt).toBe(mockTx)
+      spy.mockRestore()
+    })
   })
 
   describe('getTransaction', () => {
@@ -382,6 +414,39 @@ describe('WalletAccountReadOnlyTon', () => {
       })
 
       await expect(account.getTransaction(MESSAGE_HASH)).rejects.toThrow('TON Center request failed with status 429.')
+    })
+
+    test('should pass inclusive: true on fallback lookup when first getTransactions fails', async () => {
+      const mockTx = { totalFees: { coins: 1000n }, description: { aborted: false } }
+
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({
+          transactions: [{
+            account: '0:abc',
+            lt: '12345',
+            hash: 'tx-hash',
+            mc_block_seqno: 99
+          }]
+        })
+      })
+
+      const spy = jest.spyOn(account._tonClient, 'getTransactions')
+        .mockRejectedValueOnce(new Error('lt and hash should be used together'))
+        .mockResolvedValueOnce([mockTx])
+
+      const info = await account.getTransaction(MESSAGE_HASH)
+
+      expect(spy).toHaveBeenNthCalledWith(2, '0:abc', {
+        limit: 1,
+        lt: '12345',
+        hash: 'tx-hash',
+        archival: true,
+        inclusive: true
+      })
+      expect(info.transaction).toBe(mockTx)
+      expect(info.finality).toBe('final')
+      spy.mockRestore()
     })
   })
 
