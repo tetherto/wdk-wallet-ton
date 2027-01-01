@@ -375,14 +375,23 @@ describe('WalletAccountReadOnlyTon', () => {
     })
 
     test('should report failure when the action phase skipped the send', async () => {
-      await sendTonsTo(ACCOUNT.address, INITIAL_BALANCE, { init: account._wallet.init })
+      const skippedTransaction = {
+        hash: () => Buffer.alloc(32),
+        totalFees: { coins: 1n },
+        description: {
+          type: 'generic',
+          aborted: false,
+          computePhase: { type: 'vm', success: true },
+          actionPhase: { success: true, skippedActions: 1, messagesCreated: 0 }
+        }
+      }
 
-      const hash = await sendTransaction('EQBP4mzpDIywL1SV-Wp9ZuRBlzprR9eXQgSYGEXiUEHm7yYF', INITIAL_BALANCE * 1_000n)
+      jest.spyOn(account._tonClient, 'getTransactions').mockResolvedValue([skippedTransaction])
 
       global.fetch = jest.fn().mockResolvedValue({
         ok: true,
         json: () => Promise.resolve({
-          transactions: [{ hash: hash.toString('hex') }]
+          transactions: [{ hash: 'a'.repeat(64) }]
         })
       })
 
