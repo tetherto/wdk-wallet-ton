@@ -297,7 +297,7 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
    * (mempool) state through this API.
    *
    * @param {string} hash - The transaction's message body hash.
-   * @returns {Promise<TransactionReceipt & TonTransactionDetails>} The normalized receipt.
+   * @returns {Promise<TransactionReceipt & TonTransactionDetails>} The normalized receipt (`success` only reflects the wallet's own transaction, not whether a recipient accepted or bounced a downstream message).
    * @throws {NoSuchElementError} If no transaction has been found for the given hash.
    */
   async getTransaction (hash) {
