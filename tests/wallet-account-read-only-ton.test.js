@@ -374,6 +374,23 @@ describe('WalletAccountReadOnlyTon', () => {
       expect(info.success).toBe(true)
     })
 
+    test('should report failure when the action phase skipped the send', async () => {
+      await sendTonsTo(ACCOUNT.address, INITIAL_BALANCE, { init: account._wallet.init })
+
+      const hash = await sendTransaction('EQBP4mzpDIywL1SV-Wp9ZuRBlzprR9eXQgSYGEXiUEHm7yYF', INITIAL_BALANCE * 1_000n)
+
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({
+          transactions: [{ hash: hash.toString('hex') }]
+        })
+      })
+
+      const info = await account.getTransaction(MESSAGE_HASH)
+
+      expect(info.success).toBe(false)
+    })
+
     test('should throw on a non-OK TON Center response instead of reporting the transaction as not found', async () => {
       global.fetch = jest.fn().mockResolvedValue({
         ok: false,
