@@ -430,6 +430,10 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
       return false
     }
 
+    if (description.actionPhase?.skippedActions > 0) {
+      return false
+    }
+
     return true
   }
 
