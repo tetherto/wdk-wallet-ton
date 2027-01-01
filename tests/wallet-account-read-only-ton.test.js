@@ -375,29 +375,31 @@ describe('WalletAccountReadOnlyTon', () => {
     })
 
     test('should report failure when the action phase skipped the send', async () => {
-      const skippedTransaction = {
-        hash: () => Buffer.alloc(32),
-        totalFees: { coins: 1n },
-        description: {
-          type: 'generic',
-          aborted: false,
-          computePhase: { type: 'vm', success: true },
-          actionPhase: { success: true, skippedActions: 1, messagesCreated: 0 }
-        }
-      }
+      // Each elapsed second adds storage fees, so pin the clock to keep the fee exact.
+      blockchain.now = Math.floor(Date.now() / 1_000)
 
-      jest.spyOn(account._tonClient, 'getTransactions').mockResolvedValue([skippedTransaction])
+      await sendTonsTo(ACCOUNT.address, INITIAL_BALANCE, { init: account._wallet.init })
+
+      const hash = await sendTransaction('EQBP4mzpDIywL1SV-Wp9ZuBBlzprR9eXQgSYGEXiUEHm7yYF', INITIAL_BALANCE * 100n)
 
       global.fetch = jest.fn().mockResolvedValue({
         ok: true,
         json: () => Promise.resolve({
-          transactions: [{ hash: 'a'.repeat(64) }]
+          transactions: [{ hash: hash.toString('hex'), mc_block_seqno: 12345 }]
         })
       })
 
       const info = await account.getTransaction(MESSAGE_HASH)
 
+      expect(global.fetch).toHaveBeenCalledWith(`https://toncenter.com/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`)
+
+      expect(info.hash).toBe(MESSAGE_HASH)
+      expect(info.finality).toBe('final')
+      expect(info.block).toBe(12345)
       expect(info.success).toBe(false)
+      expect(info.fee).toBe(2_719_600n)
+      expect(info.transaction.hash()).toBe(hash)
+      expect(info.transaction.description.actionPhase.skippedActions).toBe(1)
     })
 
     test('should throw on a non-OK TON Center response instead of reporting the transaction as not found', async () => {
