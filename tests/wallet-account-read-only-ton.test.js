@@ -374,6 +374,32 @@ describe('WalletAccountReadOnlyTon', () => {
       expect(info.success).toBe(true)
     })
 
+    test('should report failure when the action phase skipped the send', async () => {
+      const skippedTransaction = {
+        hash: () => Buffer.alloc(32),
+        totalFees: { coins: 1n },
+        description: {
+          type: 'generic',
+          aborted: false,
+          computePhase: { type: 'vm', success: true },
+          actionPhase: { success: true, skippedActions: 1, messagesCreated: 0 }
+        }
+      }
+
+      jest.spyOn(account._tonClient, 'getTransactions').mockResolvedValue([skippedTransaction])
+
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({
+          transactions: [{ hash: 'a'.repeat(64) }]
+        })
+      })
+
+      const info = await account.getTransaction(MESSAGE_HASH)
+
+      expect(info.success).toBe(false)
+    })
+
     test('should throw on a non-OK TON Center response instead of reporting the transaction as not found', async () => {
       global.fetch = jest.fn().mockResolvedValue({
         ok: false,
