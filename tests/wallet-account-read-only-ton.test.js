@@ -633,6 +633,50 @@ describe('WalletAccountReadOnlyTon', () => {
         `https://toncenter.com/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`
       )
     })
+
+    test('should send the secret key of the first config in a failover list', async () => {
+      const account = new WalletAccountReadOnlyTon(ACCOUNT.keyPair.publicKey, {
+        tonClient: [
+          { url: 'https://first-ton-center.url/api/v2/jsonRPC', secretKey: 'first-key' },
+          { url: 'https://second-ton-center.url/api/v2/jsonRPC', secretKey: 'second-key' }
+        ]
+      })
+
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ transactions: [] })
+      })
+
+      await account.getTransactionReceipt(MESSAGE_HASH)
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        `https://first-ton-center.url/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`,
+        { headers: { 'X-Api-Key': 'first-key' } }
+      )
+    })
+
+    test('should not send the first api key after failing over to a client without one', async () => {
+      const transactions = await createAccountTransactions()
+
+      const failingAdapter = jest.fn().mockRejectedValue(new Error('Request failed with status code 429'))
+      const httpAdapter = jest.fn(createTonCenterAdapter(transactions))
+
+      const account = new WalletAccountReadOnlyTon(ACCOUNT.keyPair.publicKey, {
+        tonClient: [
+          new TonClient({ endpoint: 'https://first-ton-center.url/api/v2/jsonRPC', apiKey: 'first-key', httpAdapter: failingAdapter }),
+          new TonClient({ endpoint: 'https://second-ton-center.url/api/v2/jsonRPC', httpAdapter })
+        ]
+      })
+
+      mockTransactionByMessage(transactions[1])
+
+      await account.getTransaction(MESSAGE_HASH)
+      await account.getTransaction(MESSAGE_HASH)
+
+      expect(global.fetch).toHaveBeenNthCalledWith(2,
+        `https://second-ton-center.url/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`
+      )
+    })
   })
 
   describe('verify', () => {
