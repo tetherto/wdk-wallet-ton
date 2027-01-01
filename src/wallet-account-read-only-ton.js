@@ -374,23 +374,14 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
    * @returns {{ baseUrl: string, apiKey: string | undefined }} The resolved endpoint.
    */
   _resolveTonCenterEndpoint () {
-    // TonClient only keeps the endpoint in its `parameters`; the api key lives in its api.
-    // With a failover api, `api` points at the active client, so the key stays paired with its url.
-    const api = this._tonClient?.api
-    const endpoint = api?.endpoint ?? this._tonClient?.parameters?.endpoint
-    const apiKey = api?.parameters?.apiKey ?? this._tonClient?.parameters?.apiKey
+    // The active client's api holds both values, so the key stays paired with its url.
+    const { endpoint, parameters } = this._tonClient?.api ?? {}
 
-    let baseUrl = TON_CENTER_V3_URL
-
-    if (endpoint) {
-      try {
-        baseUrl = `${new URL(endpoint).origin}/api/v3`
-      } catch {
-        baseUrl = TON_CENTER_V3_URL
-      }
+    try {
+      return { baseUrl: `${new URL(endpoint).origin}/api/v3`, apiKey: parameters?.apiKey }
+    } catch {
+      return { baseUrl: TON_CENTER_V3_URL, apiKey: undefined }
     }
-
-    return { baseUrl, apiKey }
   }
 
   /**

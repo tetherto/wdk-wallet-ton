@@ -616,6 +616,23 @@ describe('WalletAccountReadOnlyTon', () => {
         { headers: { 'X-Api-Key': 'second-key' } }
       )
     })
+
+    test('should not send the api key to the default ton center if the configured url is not valid', async () => {
+      const account = new WalletAccountReadOnlyTon(ACCOUNT.keyPair.publicKey, {
+        tonClient: { url: 'my-provider.url/api/v2/jsonRPC', secretKey: 'my-provider-key' }
+      })
+
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ transactions: [] })
+      })
+
+      await account.getTransactionReceipt(MESSAGE_HASH)
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        `https://toncenter.com/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`
+      )
+    })
   })
 
   describe('verify', () => {
