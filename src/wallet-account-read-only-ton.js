@@ -60,7 +60,7 @@ import { getMessageSigningHash } from './message-signing.js'
 
 /**
  * @typedef {Object} TonWalletConfig
- * @property {TonClientConfig | TonClient | Array<TonClientConfig | TonClient>} [tonClient] - The ton configuration or ton client {@link TonClient}. It's also possible to provide an array of configs or clients instead. In such case, connection errors will cause the wallet to automatically fallback on the next client in the list.
+ * @property {TonClientConfig | TonClient | Array<TonClientConfig | TonClient>} [tonClient] - The ton configuration or ton client {@link TonClient}. It's also possible to provide an array of configs or clients instead. In such case, connection errors will cause the wallet to automatically fallback on the next client in the list. Transaction lookups go to the client in use, so every client in the list must also serve the ton center v3 api (`/api/v3`) at the same origin.
  * @property {number} [retries] - If set and if 'tonClient' is a list of ton configs or ton clients, the number of additional retry attempts after the initial call fails. Total attempts = `1 + retries`. For example, `retries: 3` with 4 clients will try each client once before throwing. If `retries` exceeds the number of clients, the failover will loop back and retry already-failed clients in round-robin order. Default: 3.
  * @property {number | bigint} [transferMaxFee] - The maximum fee amount for transfer operations.
  * @property {number | bigint} [transactionMaxFee] - The maximum fee amount for sendTransaction and signTransaction operations.

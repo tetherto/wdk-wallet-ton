@@ -249,7 +249,7 @@ export type TonClientConfig = {
 };
 export type TonWalletConfig = {
     /**
-     * - The ton configuration or ton client {@link TonClient}. It's also possible to provide an array of configs or clients instead. In such case, connection errors will cause the wallet to automatically fallback on the next client in the list.
+     * - The ton configuration or ton client {@link TonClient}. It's also possible to provide an array of configs or clients instead. In such case, connection errors will cause the wallet to automatically fallback on the next client in the list. Transaction lookups go to the client in use, so every client in the list must also serve the ton center v3 api (`/api/v3`) at the same origin.
      */
     tonClient?: TonClientConfig | TonClient | Array<TonClientConfig | TonClient>;
     /**
