@@ -297,7 +297,7 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
    * (mempool) state through this API.
    *
    * @param {string} hash - The transaction's message body hash.
-   * @returns {Promise<TransactionReceipt & TonTransactionDetails>} The normalized receipt.
+   * @returns {Promise<TransactionReceipt & TonTransactionDetails>} The normalized receipt (`success` only reflects the wallet's own transaction, not whether a recipient accepted or bounced a downstream message).
    * @throws {NoSuchElementError} If no transaction has been found for the given hash.
    */
   async getTransaction (hash) {
@@ -344,7 +344,7 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
    *
    * @param {string} hash - The transaction's message body hash.
    * @param {WaitForTransactionOptions} [options] - The wait options.
-   * @returns {Promise<TransactionReceipt & TonTransactionDetails>} The terminal receipt for the finality target reached (inspect `success` to tell success from revert).
+   * @returns {Promise<TransactionReceipt & TonTransactionDetails>} The terminal receipt for the finality target reached (`success` only reflects the wallet's own transaction, not whether a recipient accepted or bounced a downstream message).
    * @throws {TimeoutError} If the target is not reached before the timeout.
    */
   async waitForTransaction (hash, options = {}) {
@@ -405,7 +405,7 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
   }
 
   /**
-   * Returns whether a committed transaction executed successfully, or undefined when the execution result can't be determined.
+   * Returns whether the wallet's own committed transaction executed successfully (not downstream recipient delivery), or undefined when the execution result can't be determined.
    *
    * @protected
    * @param {TonTransactionReceipt} [transaction] - The native ton transaction.
