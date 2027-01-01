@@ -437,8 +437,11 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
         : new TonClient({ endpoint: entry.url, apiKey: entry.secretKey })
     })
 
-    for (const client of clients) {
-      failoverProvider.addProvider(client.api)
+    for (const { api } of clients) {
+      // The api deletes 'inclusive' from the options it receives, so each attempt needs its own copy.
+      failoverProvider.addProvider(Object.assign(Object.create(api), {
+        getTransactions: (address, options) => api.getTransactions(address, { ...options })
+      }))
     }
 
     const [primaryClient] = clients

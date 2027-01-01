@@ -470,6 +470,40 @@ describe('WalletAccountReadOnlyTon', () => {
         fee: requested.totalFees.coins
       })
     })
+
+    test('should return the requested transaction when a client fails and the next one answers', async () => {
+      const transactions = await createAccountTransactions()
+      const [, requested] = transactions
+
+      const failingAdapter = jest.fn().mockRejectedValue(new Error('Request failed with status code 429'))
+      const httpAdapter = jest.fn(createTonCenterAdapter(transactions))
+
+      const account = new WalletAccountReadOnlyTon(ACCOUNT.keyPair.publicKey, {
+        tonClient: [
+          new TonClient({ endpoint: TON_CENTER_URL, httpAdapter: failingAdapter }),
+          new TonClient({ endpoint: TON_CENTER_URL, httpAdapter })
+        ]
+      })
+
+      mockTransactionByMessage(requested)
+
+      const { transaction } = await account.getTransaction(MESSAGE_HASH)
+
+      expect(global.fetch).toHaveBeenCalledWith(`https://dummy-ton-center.url/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`)
+
+      for (const adapter of [failingAdapter, httpAdapter]) {
+        expect(adapter).toHaveBeenCalledTimes(1)
+        expect(JSON.parse(adapter.mock.calls[0][0].data).params).toEqual({
+          address: ACCOUNT.rawAddress,
+          limit: 1,
+          lt: requested.lt.toString(),
+          hash: requested.hash().toString('hex'),
+          archival: true
+        })
+      }
+
+      expect(transaction.hash()).toEqual(requested.hash())
+    })
   })
 
   describe('verify', () => {
