@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, test, jest } from '@jest/globals'
-import { beginCell, Address, SendMode, internal, fromNano, TupleReader } from '@ton/ton'
+import { beginCell, Address, SendMode, internal, fromNano, TonClient, TupleReader, WalletContractV5R1 } from '@ton/ton'
 import { JettonMinter } from '@ton-community/assets-sdk'
 
 import BlockchainWithLogs from './blockchain-with-logs.js'
+import createTonCenterAdapter from './fake-ton-center.js'
 import FakeTonClient, { ACTIVE_ACCOUNT_FEE, UNINITIALIZED_ACCOUNT_FEE } from './fake-ton-client.js'
 
 import { WalletAccountReadOnlyTon } from '../index.js'
@@ -13,11 +14,14 @@ const PRIVATE_KEY = '904a9fec5f3e5bea8f1b4c5180828843e6acd58c198967fd56b4159b44b
 
 const ACCOUNT = {
   address: 'UQAvTZZjLwb1qnnuP1szbILyQyZT2zpSRX_Bw-fh4O9QojNi',
+  rawAddress: '0:2f4d96632f06f5aa79ee3f5b336c82f2432653db3a52457fc1c3e7e1e0ef50a2',
   keyPair: {
     publicKey: Buffer.from(PUBLIC_KEY, 'hex'),
     privateKey: Buffer.from(PRIVATE_KEY, 'hex')
   }
 }
+
+const TON_CENTER_URL = 'https://dummy-ton-center.url/api/v2/jsonRPC'
 
 const TREASURY_BALANCE = 1_000_000_000_000n
 
@@ -47,6 +51,32 @@ describe('WalletAccountReadOnlyTon', () => {
 
   async function sendTestTokensTo (to, value) {
     await testToken.sendMint(treasury.getSender(), Address.parse(to), value)
+  }
+
+  async function createAccountTransactions () {
+    const { init } = WalletContractV5R1.create({ workchain: 0, publicKey: ACCOUNT.keyPair.publicKey })
+    const transactions = []
+
+    for (const value of [INITIAL_BALANCE, 2_000_000n, 3_000_000n]) {
+      await sendTonsTo(ACCOUNT.address, value, { init })
+      transactions.unshift(blockchain.lastTransaction)
+    }
+
+    return transactions
+  }
+
+  function mockTransactionByMessage (transaction, options = { }) {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({
+        transactions: [{
+          account: ACCOUNT.rawAddress,
+          lt: transaction.lt.toString(),
+          hash: transaction.hash().toString('base64'),
+          ...options
+        }]
+      })
+    })
   }
 
   describe('_generateQueryId', () => {
@@ -230,6 +260,8 @@ describe('WalletAccountReadOnlyTon', () => {
   })
 
   describe('getTransactionReceipt', () => {
+    const MESSAGE_HASH = 'e3dafa8c96cee59affae9a9ce1c1ac0661ba2b041bee6b46fd188f61ee70582a'
+
     async function sendTransaction (to, value) {
       const { isBounceable } = Address.parseFriendly(to)
 
@@ -254,8 +286,6 @@ describe('WalletAccountReadOnlyTon', () => {
 
     test('should return the correct transaction receipt for the given hash', async () => {
       await sendTonsTo(ACCOUNT.address, INITIAL_BALANCE, { init: account._wallet.init })
-
-      const MESSAGE_HASH = 'e3dafa8c96cee59affae9a9ce1c1ac0661ba2b041bee6b46fd188f61ee70582a'
 
       const BOUNCEABLE_ADDRESS = Address.parse(ACCOUNT.address).toString()
 
@@ -282,8 +312,6 @@ describe('WalletAccountReadOnlyTon', () => {
     })
 
     test('should return null if the transaction has not been included in a block yet', async () => {
-      const MESSAGE_HASH = 'e3dafa8c96cee59affae9a9ce1c1ac0661ba2b041bee6b46fd188f61ee70582a'
-
       global.fetch = jest.fn().mockResolvedValue({
         ok: true,
         json: () => Promise.resolve({
@@ -296,6 +324,32 @@ describe('WalletAccountReadOnlyTon', () => {
       expect(global.fetch).toHaveBeenCalledWith(`https://toncenter.com/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`)
 
       expect(receipt).toBe(null)
+    })
+
+    test('should return the requested transaction when the account has newer and older ones', async () => {
+      const transactions = await createAccountTransactions()
+      const [, requested] = transactions
+
+      const httpAdapter = jest.fn(createTonCenterAdapter(transactions))
+      const tonClient = new TonClient({ endpoint: TON_CENTER_URL, httpAdapter })
+      const account = new WalletAccountReadOnlyTon(ACCOUNT.keyPair.publicKey, { tonClient })
+
+      mockTransactionByMessage(requested)
+
+      const receipt = await account.getTransactionReceipt(MESSAGE_HASH)
+
+      expect(global.fetch).toHaveBeenCalledWith(`https://dummy-ton-center.url/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`)
+
+      expect(httpAdapter).toHaveBeenCalledTimes(1)
+      expect(JSON.parse(httpAdapter.mock.calls[0][0].data).params).toEqual({
+        address: ACCOUNT.rawAddress,
+        limit: 1,
+        lt: requested.lt.toString(),
+        hash: requested.hash().toString('hex'),
+        archival: true
+      })
+
+      expect(receipt.hash()).toEqual(requested.hash())
     })
   })
 
@@ -382,6 +436,73 @@ describe('WalletAccountReadOnlyTon', () => {
       })
 
       await expect(account.getTransaction(MESSAGE_HASH)).rejects.toThrow('TON Center request failed with status 429.')
+    })
+
+    test('should return the requested transaction when the account has newer and older ones', async () => {
+      const transactions = await createAccountTransactions()
+      const [, requested] = transactions
+
+      const httpAdapter = jest.fn(createTonCenterAdapter(transactions))
+      const tonClient = new TonClient({ endpoint: TON_CENTER_URL, httpAdapter })
+      const account = new WalletAccountReadOnlyTon(ACCOUNT.keyPair.publicKey, { tonClient })
+
+      mockTransactionByMessage(requested, { mc_block_seqno: 12345 })
+
+      const { transaction, ...info } = await account.getTransaction(MESSAGE_HASH)
+
+      expect(global.fetch).toHaveBeenCalledWith(`https://dummy-ton-center.url/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`)
+
+      expect(httpAdapter).toHaveBeenCalledTimes(1)
+      expect(JSON.parse(httpAdapter.mock.calls[0][0].data).params).toEqual({
+        address: ACCOUNT.rawAddress,
+        limit: 1,
+        lt: requested.lt.toString(),
+        hash: requested.hash().toString('hex'),
+        archival: true
+      })
+
+      expect(transaction.hash()).toEqual(requested.hash())
+      expect(info).toEqual({
+        hash: MESSAGE_HASH,
+        finality: 'final',
+        success: true,
+        block: 12345,
+        fee: requested.totalFees.coins
+      })
+    })
+
+    test('should return the requested transaction when a client fails and the next one answers', async () => {
+      const transactions = await createAccountTransactions()
+      const [, requested] = transactions
+
+      const failingAdapter = jest.fn().mockRejectedValue(new Error('Request failed with status code 429'))
+      const httpAdapter = jest.fn(createTonCenterAdapter(transactions))
+
+      const account = new WalletAccountReadOnlyTon(ACCOUNT.keyPair.publicKey, {
+        tonClient: [
+          new TonClient({ endpoint: TON_CENTER_URL, httpAdapter: failingAdapter }),
+          new TonClient({ endpoint: TON_CENTER_URL, httpAdapter })
+        ]
+      })
+
+      mockTransactionByMessage(requested)
+
+      const { transaction } = await account.getTransaction(MESSAGE_HASH)
+
+      expect(global.fetch).toHaveBeenCalledWith(`https://dummy-ton-center.url/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`)
+
+      for (const adapter of [failingAdapter, httpAdapter]) {
+        expect(adapter).toHaveBeenCalledTimes(1)
+        expect(JSON.parse(adapter.mock.calls[0][0].data).params).toEqual({
+          address: ACCOUNT.rawAddress,
+          limit: 1,
+          lt: requested.lt.toString(),
+          hash: requested.hash().toString('hex'),
+          archival: true
+        })
+      }
+
+      expect(transaction.hash()).toEqual(requested.hash())
     })
   })
 

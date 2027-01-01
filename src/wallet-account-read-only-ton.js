@@ -268,21 +268,15 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
 
     const rawAddress = receipt.account
 
-    try {
-      const [transaction] = await this._tonClient.getTransactions(rawAddress, {
-        limit: 1,
-        hash: receipt.hash
-      })
-      return transaction
-    } catch (error) {
-      const [transaction] = await this._tonClient.getTransactions(rawAddress, {
-        limit: 1,
-        lt: receipt.lt,
-        hash: receipt.hash,
-        archival: true
-      })
-      return transaction
-    }
+    const [transaction] = await this._tonClient.getTransactions(rawAddress, {
+      limit: 1,
+      lt: receipt.lt,
+      hash: receipt.hash,
+      archival: true,
+      inclusive: true
+    })
+
+    return transaction
   }
 
   /**
@@ -310,20 +304,13 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
     const receipt = transactions[0]
     const rawAddress = receipt.account
 
-    let transaction
-    try {
-      [transaction] = await this._tonClient.getTransactions(rawAddress, {
-        limit: 1,
-        hash: receipt.hash
-      })
-    } catch (error) {
-      [transaction] = await this._tonClient.getTransactions(rawAddress, {
-        limit: 1,
-        lt: receipt.lt,
-        hash: receipt.hash,
-        archival: true
-      })
-    }
+    const [transaction] = await this._tonClient.getTransactions(rawAddress, {
+      limit: 1,
+      lt: receipt.lt,
+      hash: receipt.hash,
+      archival: true,
+      inclusive: true
+    })
 
     return {
       hash,
@@ -450,8 +437,11 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
         : new TonClient({ endpoint: entry.url, apiKey: entry.secretKey })
     })
 
-    for (const client of clients) {
-      failoverProvider.addProvider(client.api)
+    for (const { api } of clients) {
+      // The api deletes 'inclusive' from the options it receives, so each attempt needs its own copy.
+      failoverProvider.addProvider(Object.assign(Object.create(api), {
+        getTransactions: (address, options) => api.getTransactions(address, { ...options })
+      }))
     }
 
     const [primaryClient] = clients
