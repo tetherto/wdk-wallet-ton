@@ -268,22 +268,15 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
 
     const rawAddress = receipt.account
 
-    try {
-      const [transaction] = await this._tonClient.getTransactions(rawAddress, {
-        limit: 1,
-        hash: receipt.hash
-      })
-      return transaction
-    } catch (error) {
-      const [transaction] = await this._tonClient.getTransactions(rawAddress, {
-        limit: 1,
-        lt: receipt.lt,
-        hash: receipt.hash,
-        archival: true,
-        inclusive: true
-      })
-      return transaction
-    }
+    const [transaction] = await this._tonClient.getTransactions(rawAddress, {
+      limit: 1,
+      lt: receipt.lt,
+      hash: receipt.hash,
+      archival: true,
+      inclusive: true
+    })
+
+    return transaction
   }
 
   /**
@@ -311,21 +304,13 @@ export default class WalletAccountReadOnlyTon extends WalletAccountReadOnly {
     const receipt = transactions[0]
     const rawAddress = receipt.account
 
-    let transaction
-    try {
-      [transaction] = await this._tonClient.getTransactions(rawAddress, {
-        limit: 1,
-        hash: receipt.hash
-      })
-    } catch (error) {
-      [transaction] = await this._tonClient.getTransactions(rawAddress, {
-        limit: 1,
-        lt: receipt.lt,
-        hash: receipt.hash,
-        archival: true,
-        inclusive: true
-      })
-    }
+    const [transaction] = await this._tonClient.getTransactions(rawAddress, {
+      limit: 1,
+      lt: receipt.lt,
+      hash: receipt.hash,
+      archival: true,
+      inclusive: true
+    })
 
     return {
       hash,
