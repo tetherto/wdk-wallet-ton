@@ -44,12 +44,45 @@ import { getMessageSigningHash } from './message-signing.js'
 
 const BIP_44_TON_DERIVATION_PATH_PREFIX = "m/44'/607'"
 
-function derivePath (seed, path) {
-  const hdKey = HDKey.fromMasterSeed(seed)
-  const { privateKey } = hdKey.derive(path, true)
-  const keyPair = nacl.sign.keyPair.fromSeed(privateKey)
+/**
+ * Wipes an HD node's private key and chain code from memory.
+ *
+ * @param {HDKey} node - The HD node.
+ */
+function scrub (node) {
+  node.privateKey.fill(0)
+  node.chainCode.fill(0)
+}
 
-  sodium_memzero(privateKey)
+/**
+ * Derives an HD node along the given path, wiping every node it leaves behind, including the
+ * starting one, also when a step throws.
+ *
+ * @param {HDKey} node - The master node.
+ * @param {string} path - The absolute derivation path (e.g. "m/44'/607'/0'/0/0").
+ * @returns {HDKey} The HD node at the end of the path.
+ */
+function deriveAndScrub (node, path) {
+  for (const segment of path.split('/').slice(1)) {
+    let child
+
+    try {
+      child = node.derive(`m/${segment}`, true)
+    } finally {
+      scrub(node)
+    }
+
+    node = child
+  }
+
+  return node
+}
+
+function derivePath (seed, path) {
+  const node = deriveAndScrub(HDKey.fromMasterSeed(seed), path)
+  const keyPair = nacl.sign.keyPair.fromSeed(node.privateKey)
+
+  scrub(node)
 
   return keyPair
 }
@@ -64,7 +97,10 @@ export default class WalletAccountTon extends WalletAccountReadOnlyTon {
    * @param {TonWalletConfig} [config] - The configuration object.
    */
   constructor (seed, path, config = { }) {
-    if (typeof seed === 'string') {
+    // Seed bytes derived from a mnemonic are ours to wipe; caller-supplied bytes are never touched.
+    const ownsSeed = typeof seed === 'string'
+
+    if (ownsSeed) {
       if (!bip39.validateMnemonic(seed)) {
         throw new Error('The seed phrase is invalid.')
       }
@@ -74,7 +110,15 @@ export default class WalletAccountTon extends WalletAccountReadOnlyTon {
 
     path = BIP_44_TON_DERIVATION_PATH_PREFIX + '/' + path
 
-    const keyPair = derivePath(seed, path)
+    let keyPair
+
+    try {
+      keyPair = derivePath(seed, path)
+    } finally {
+      if (ownsSeed) {
+        seed.fill(0)
+      }
+    }
 
     super(keyPair.publicKey, config)
 

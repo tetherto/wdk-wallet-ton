@@ -6,6 +6,8 @@ import { JettonMinter } from '@ton-community/assets-sdk'
 
 import * as bip39 from 'bip39'
 
+import HDKey from 'micro-key-producer/slip10.js'
+
 import BlockchainWithLogs from './blockchain-with-logs.js'
 import FakeTonClient, { ACTIVE_ACCOUNT_FEE } from './fake-ton-client.js'
 
@@ -187,6 +189,58 @@ describe('WalletAccountTon', () => {
       // eslint-disable-next-line no-new
       expect(() => { new WalletAccountTon(SEED_PHRASE, "a'/b/c") })
         .toThrow('Invalid child index: a\'')
+    })
+
+    describe('key material', () => {
+      const ZERO = new Uint8Array(32)
+
+      let fromMasterSeed, deriveChild
+
+      beforeEach(() => {
+        fromMasterSeed = jest.spyOn(HDKey, 'fromMasterSeed')
+        deriveChild = jest.spyOn(HDKey.prototype, 'deriveChild')
+      })
+
+      afterEach(() => {
+        fromMasterSeed.mockRestore()
+        deriveChild.mockRestore()
+      })
+
+      function expectWipedNodes (count) {
+        const nodes = [...fromMasterSeed.mock.results, ...deriveChild.mock.results].map(({ value }) => value)
+
+        expect(nodes).toHaveLength(count)
+        for (const node of nodes) {
+          expect(node.privateKey).toEqual(ZERO)
+          expect(node.chainCode).toEqual(ZERO)
+        }
+      }
+
+      test('should wipe every node and the seed created from a seed phrase', () => {
+        const { keyPair } = new WalletAccountTon(SEED_PHRASE, "0'/0/0")
+
+        expectWipedNodes(6)
+        expect(fromMasterSeed.mock.calls[0][0].every(byte => byte === 0)).toBe(true)
+        expect(keyPair.privateKey).toEqual(new Uint8Array(ACCOUNT.keyPair.privateKey))
+      })
+
+      test('should wipe every node and the seed when a derivation step throws', () => {
+        // eslint-disable-next-line no-new
+        expect(() => { new WalletAccountTon(SEED_PHRASE, "0'/b/c") })
+          .toThrow('Invalid child index: b')
+
+        expectWipedNodes(4)
+        expect(fromMasterSeed.mock.calls[0][0].every(byte => byte === 0)).toBe(true)
+      })
+
+      test('should not touch a caller-supplied seed', () => {
+        const seed = Uint8Array.from(SEED)
+
+        // eslint-disable-next-line no-new
+        new WalletAccountTon(seed, "0'/0/0")
+
+        expect(seed).toEqual(Uint8Array.from(SEED))
+      })
     })
   })
 
