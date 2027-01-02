@@ -534,6 +534,151 @@ describe('WalletAccountReadOnlyTon', () => {
     })
   })
 
+  describe('TON Center api key', () => {
+    const MESSAGE_HASH = 'e3dafa8c96cee59affae9a9ce1c1ac0661ba2b041bee6b46fd188f61ee70582a'
+
+    test('should send the configured secret key as X-Api-Key header for a single config', async () => {
+      const account = new WalletAccountReadOnlyTon(ACCOUNT.keyPair.publicKey, {
+        tonClient: { url: 'https://toncenter.com/api/v2/jsonRPC', secretKey: 'single-client-key' }
+      })
+
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ transactions: [] })
+      })
+
+      const receipt = await account.getTransactionReceipt(MESSAGE_HASH)
+
+      expect(receipt).toBe(null)
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        `https://toncenter.com/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`,
+        { headers: { 'X-Api-Key': 'single-client-key' } }
+      )
+    })
+
+    test('should send the configured api key of a TonClient instance', async () => {
+      const tonClient = new TonClient({ endpoint: 'https://toncenter.com/api/v2/jsonRPC', apiKey: 'instance-key' })
+      const account = new WalletAccountReadOnlyTon(ACCOUNT.keyPair.publicKey, { tonClient })
+
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ transactions: [] })
+      })
+
+      const receipt = await account.getTransactionReceipt(MESSAGE_HASH)
+
+      expect(receipt).toBe(null)
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        `https://toncenter.com/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`,
+        { headers: { 'X-Api-Key': 'instance-key' } }
+      )
+    })
+
+    test('should pair each client url with its own api key in a failover list', async () => {
+      const transactions = await createAccountTransactions()
+      const [, requested] = transactions
+
+      const failingAdapter = jest.fn().mockRejectedValue(new Error('Request failed with status code 429'))
+      const httpAdapter = jest.fn(createTonCenterAdapter(transactions))
+
+      const account = new WalletAccountReadOnlyTon(ACCOUNT.keyPair.publicKey, {
+        tonClient: [
+          new TonClient({ endpoint: 'https://first-ton-center.url/api/v2/jsonRPC', apiKey: 'first-key', httpAdapter: failingAdapter }),
+          new TonClient({ endpoint: 'https://second-ton-center.url/api/v2/jsonRPC', apiKey: 'second-key', httpAdapter })
+        ]
+      })
+
+      const fetchMock = jest.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({
+          transactions: [{
+            account: ACCOUNT.rawAddress,
+            lt: requested.lt.toString(),
+            hash: requested.hash().toString('base64')
+          }]
+        })
+      })
+      global.fetch = fetchMock
+
+      await account.getTransaction(MESSAGE_HASH)
+
+      expect(fetchMock).toHaveBeenNthCalledWith(1,
+        `https://first-ton-center.url/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`,
+        { headers: { 'X-Api-Key': 'first-key' } }
+      )
+
+      await account.getTransaction(MESSAGE_HASH)
+
+      expect(fetchMock).toHaveBeenNthCalledWith(2,
+        `https://second-ton-center.url/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`,
+        { headers: { 'X-Api-Key': 'second-key' } }
+      )
+    })
+
+    test('should not send the api key to the default ton center if the configured url is not valid', async () => {
+      const account = new WalletAccountReadOnlyTon(ACCOUNT.keyPair.publicKey, {
+        tonClient: { url: 'my-provider.url/api/v2/jsonRPC', secretKey: 'my-provider-key' }
+      })
+
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ transactions: [] })
+      })
+
+      await account.getTransactionReceipt(MESSAGE_HASH)
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        `https://toncenter.com/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`
+      )
+    })
+
+    test('should send the secret key of the first config in a failover list', async () => {
+      const account = new WalletAccountReadOnlyTon(ACCOUNT.keyPair.publicKey, {
+        tonClient: [
+          { url: 'https://first-ton-center.url/api/v2/jsonRPC', secretKey: 'first-key' },
+          { url: 'https://second-ton-center.url/api/v2/jsonRPC', secretKey: 'second-key' }
+        ]
+      })
+
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ transactions: [] })
+      })
+
+      await account.getTransactionReceipt(MESSAGE_HASH)
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        `https://first-ton-center.url/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`,
+        { headers: { 'X-Api-Key': 'first-key' } }
+      )
+    })
+
+    test('should not send the first api key after failing over to a client without one', async () => {
+      const transactions = await createAccountTransactions()
+
+      const failingAdapter = jest.fn().mockRejectedValue(new Error('Request failed with status code 429'))
+      const httpAdapter = jest.fn(createTonCenterAdapter(transactions))
+
+      const account = new WalletAccountReadOnlyTon(ACCOUNT.keyPair.publicKey, {
+        tonClient: [
+          new TonClient({ endpoint: 'https://first-ton-center.url/api/v2/jsonRPC', apiKey: 'first-key', httpAdapter: failingAdapter }),
+          new TonClient({ endpoint: 'https://second-ton-center.url/api/v2/jsonRPC', httpAdapter })
+        ]
+      })
+
+      mockTransactionByMessage(transactions[1])
+
+      await account.getTransaction(MESSAGE_HASH)
+      await account.getTransaction(MESSAGE_HASH)
+
+      expect(global.fetch).toHaveBeenNthCalledWith(2,
+        `https://second-ton-center.url/api/v3/transactionsByMessage?body_hash=${MESSAGE_HASH}&limit=1`
+      )
+    })
+  })
+
   describe('verify', () => {
     const MESSAGE = 'Dummy message to sign.'
 
