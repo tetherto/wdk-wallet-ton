@@ -15,7 +15,7 @@
 
 import WalletManager from '@tetherto/wdk-wallet'
 
-import WalletAccountTon from './wallet-account-ton.js'
+import WalletAccountTon, { normalizeDerivationPath } from './wallet-account-ton.js'
 
 /** @typedef {import('@ton/ton').TonClient} TonClient */
 
@@ -70,19 +70,24 @@ export default class WalletManagerTon extends WalletManager {
    * Returns the wallet account at a specific BIP-44 derivation path.
    *
    * @example
-   * // Returns the account with derivation path m/44'/607'/0'/0/1
+   * // Returns the account with derivation path m/44'/607'/0'/0'/1'
    * const account = await wallet.getAccountByPath("0'/0/1");
-   * @param {string} path - The derivation path (e.g. "0'/0/0").
+   * @param {string} path - The derivation path (e.g. "0'/0/0"). Unhardened segments and
+   * leading zeros are accepted and normalized to the fully hardened path the account derives.
    * @returns {Promise<WalletAccountTon>} The account.
    */
   async getAccountByPath (path) {
-    if (!this._accounts[path]) {
-      const account = new WalletAccountTon(this.seed, path, this._accountConfig())
+    // Normalize before the cache lookup so distinct path strings that name the
+    // same key (e.g. "0" and "0'", or "00'" and "0'") share one account.
+    const normalizedPath = normalizeDerivationPath(path)
 
-      this._accounts[path] = account
+    if (!this._accounts[normalizedPath]) {
+      const account = new WalletAccountTon(this.seed, normalizedPath, this._accountConfig())
+
+      this._accounts[normalizedPath] = account
     }
 
-    return this._accounts[path]
+    return this._accounts[normalizedPath]
   }
 
   /**
