@@ -20,9 +20,6 @@ import { Cell, SendMode } from '@ton/ton'
 import nacl from 'tweetnacl'
 import HDKey from 'micro-key-producer/slip10.js'
 
-// eslint-disable-next-line camelcase
-import { sodium_memzero } from 'sodium-universal'
-
 import * as bip39 from 'bip39'
 
 import WalletAccountReadOnlyTon from './wallet-account-read-only-ton.js'
@@ -49,7 +46,7 @@ function derivePath (seed, path) {
   const { privateKey } = hdKey.derive(path, true)
   const keyPair = nacl.sign.keyPair.fromSeed(privateKey)
 
-  sodium_memzero(privateKey)
+  privateKey.fill(0)
 
   return keyPair
 }
@@ -253,7 +250,7 @@ export default class WalletAccountTon extends WalletAccountReadOnlyTon {
    * Disposes the wallet account, erasing the private key from the memory.
    */
   dispose () {
-    sodium_memzero(this._keyPair.secretKey)
+    this._keyPair.secretKey.fill(0)
 
     this._keyPair.secretKey = undefined
   }
